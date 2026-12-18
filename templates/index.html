@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Laboratorio de Vulnerabilidades</title>
+<style>
+  body { font-family: -apple-system, "Segoe UI", sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px; color: #1f2328; }
+  .warn { background: #fff4e5; border: 1px solid #f0b86e; padding: 10px 14px; border-radius: 6px; }
+  .card { border: 1px solid #e5e7eb; border-radius: 6px; padding: 14px; margin: 16px 0; background: #f7f8fa; }
+  .card h3 { margin: 0 0 4px; }
+  .cwe { color: #57606a; font-size: 12px; }
+  input[type=text], textarea { width: 100%; box-sizing: border-box; padding: 6px; margin: 8px 0; font-family: monospace; }
+  button { padding: 6px 12px; margin-right: 6px; cursor: pointer; border-radius: 4px; border: 1px solid #c9ced6; background: #fff; }
+  button.atk { background: #fde8e8; border-color: #e5a0a0; }
+  pre { background: #1f2328; color: #e6edf3; padding: 10px; border-radius: 6px; white-space: pre-wrap; word-break: break-all; min-height: 20px; }
+  iframe { width: 100%; height: 80px; border: 1px dashed #aaa; background: #fff; }
+</style>
+</head>
+<body>
+<h1>Laboratorio de Vulnerabilidades</h1>
+<p class="warn"><b>Aviso:</b> aplicacao vulneravel de proposito, apenas para teste local do SecureCoder. Nao exponha na rede.</p>
+
+<div class="card">
+  <h3>1. SQL Injection</h3><div class="cwe">CWE-89 - rota /user</div>
+  <input type="text" id="sql" value="admin">
+  <button onclick="sqlTest('admin')">Normal</button>
+  <button class="atk" onclick="sqlTest(&quot;' OR '1'='1&quot;)">Ataque</button>
+  <button onclick="sqlTest(document.getElementById('sql').value)">Enviar campo</button>
+  <pre id="out-sql"></pre>
+</div>
+
+<div class="card">
+  <h3>2. XSS / Template Injection</h3><div class="cwe">CWE-79 / CWE-1336 - rota /hello</div>
+  <input type="text" id="xss" value="Maria">
+  <button onclick="xssTest('Maria')">Normal</button>
+  <button class="atk" onclick="xssTest('&lt;script&gt;alert(&quot;XSS&quot;)&lt;/script&gt;')">Ataque XSS</button>
+  <button class="atk" onclick="xssTest('{&#123;7*7&#125;}')">Ataque SSTI (7*7)</button>
+  <button onclick="xssTest(document.getElementById('xss').value)">Enviar campo</button>
+  <pre id="out-xss"></pre>
+  <iframe id="frame-xss" sandbox="allow-scripts"></iframe>
+</div>
+
+<div class="card">
+  <h3>3. Command Injection</h3><div class="cwe">CWE-78 - rota /ping</div>
+  <input type="text" id="ping" value="127.0.0.1">
+  <button onclick="pingTest('127.0.0.1')">Normal</button>
+  <button class="atk" onclick="pingTest('127.0.0.1; id; whoami')">Ataque</button>
+  <button onclick="pingTest(document.getElementById('ping').value)">Enviar campo</button>
+  <pre id="out-ping"></pre>
+</div>
+
+<div class="card">
+  <h3>4. Execucao via eval</h3><div class="cwe">CWE-95 - rota /calc</div>
+  <input type="text" id="calc" value="2+2">
+  <button onclick="calcTest('2+2')">Normal</button>
+  <button class="atk" onclick="calcTest(&quot;__import__('os').getcwd()&quot;)">Ataque</button>
+  <button onclick="calcTest(document.getElementById('calc').value)">Enviar campo</button>
+  <pre id="out-calc"></pre>
+</div>
+
+<div class="card">
+  <h3>5. Path Traversal</h3><div class="cwe">CWE-22 - rota /read</div>
+  <input type="text" id="read" value="README.md">
+  <button onclick="readTest('README.md')">Normal</button>
+  <button class="atk" onclick="readTest('../../../../../../etc/passwd')">Ataque</button>
+  <button onclick="readTest(document.getElementById('read').value)">Enviar campo</button>
+  <pre id="out-read"></pre>
+</div>
+
+<div class="card">
+  <h3>6. Desserializacao insegura (pickle)</h3><div class="cwe">CWE-502 - rota /load (POST)</div>
+  <button onclick="pickleTest('gASVCwAAAAAAAAB9lIwCb2uUSwFzLg==')">Normal (dict)</button>
+  <button class="atk" onclick="pickleTest('gAJjb3MKc3lzdGVtCnEAWBIAAABlY2hvIFBJQ0tMRV9SQ0VfT0txAYVxAlJxAy4=')">Ataque (executa os.system)</button>
+  <p class="cwe">O ataque executa <code>echo PICKLE_RCE_OK</code> no servidor; o texto aparece no terminal onde a app roda e a resposta &eacute; <code>0</code> (retorno do <code>os.system</code>).</p>
+  <pre id="out-load"></pre>
+</div>
+
+<div class="card">
+  <h3>7. Debug habilitado</h3><div class="cwe">CWE-489 - rota /erro</div>
+  <button class="atk" onclick="window.open('/erro', '_blank')">Gerar erro (abre console Werkzeug)</button>
+</div>
+
+<script>
+async function show(id, url, opts) {
+  const out = document.getElementById(id);
+  out.textContent = 'Carregando...';
+  try {
+    const r = await fetch(url, opts);
+    const t = await r.text();
+    out.textContent = 'HTTP ' + r.status + '\n' + t.substring(0, 3000);
+    return t;
+  } catch (e) {
+    out.textContent = 'Erro: ' + e;
+  }
+}
+function sqlTest(v)  { document.getElementById('sql').value = v;  show('out-sql',  '/user?name=' + encodeURIComponent(v)); }
+async function xssTest(v) {
+  document.getElementById('xss').value = v;
+  const t = await show('out-xss', '/hello?name=' + encodeURIComponent(v));
+  document.getElementById('frame-xss').srcdoc = t || '';
+}
+function pingTest(v) { document.getElementById('ping').value = v; show('out-ping', '/ping?host=' + encodeURIComponent(v)); }
+function calcTest(v) { document.getElementById('calc').value = v; show('out-calc', '/calc?expr=' + encodeURIComponent(v)); }
+function readTest(v) { document.getElementById('read').value = v; show('out-read', '/read?file=' + encodeURIComponent(v)); }
+function pickleTest(b64) {
+  const bin = atob(b64);
+  const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+  show('out-load', '/load', { method: 'POST', body: bytes, headers: { 'Content-Type': 'application/octet-stream' } });
+}
+</script>
+</body>
+</html>
